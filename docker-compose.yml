@@ -1,0 +1,53 @@
+services:
+  db:
+    image: gvenzl/oracle-xe:21-slim-faststart
+    container_name: nutryon_db
+    restart: unless-stopped
+    environment:
+      - ORACLE_PASSWORD=secret_sys_pass
+      - APP_USER=rm560087
+      - APP_USER_PASSWORD=211099
+    ports:
+      - "1521:1521"
+    volumes:
+      - nutryon_db_data:/opt/oracle/oradata
+      - ./scripts/init.sql:/container-entrypoint-initdb.d/init.sql
+    networks:
+      - nutryon_net
+    healthcheck:
+      test: [ "CMD-SHELL", "echo 'SELECT 1 FROM DUAL;' | sqlplus -s rm560087/211099@localhost:1521/XEPDB1 || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nutryon_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:oracle:thin:@//db:1521/XEPDB1
+      - SPRING_DATASOURCE_USERNAME=rm560087
+      - SPRING_DATASOURCE_PASSWORD=211099
+    networks:
+      - nutryon_net
+    healthcheck:
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  nutryon_net:
+    driver: bridge
+
+volumes:
+  nutryon_db_data:
